@@ -162,6 +162,8 @@ both knees on the mattress, sitting back slightly on her heels.
 
 **使用说明**：三人以内、有对话/接触/权力变化的叙事场。**先按 `camera.md` 二c 列镜头表**，再填；POV/亲密戏用 A–D。它和 `golden-example.md` 是同一结构：镜头表 → 每镜高度/角度/景别/前景/切因 → 表演/接触 → 台词窗口 → 余波。
 
+**再填六槽镜头卡**（`shot-card.md`）：焦段+光圈、8 级景别裁切线、构图、光线三件套、运镜触发。**文戏对白配手头活儿**（`scene-craft.md` 第 4 节）；台词窗口手可动、镜头不动、嘴不被挡。
+
 ```text
 {{SLOT_DECL}}
 

@@ -459,6 +459,19 @@ its own shot.
 
 ---
 
+## 五b、可选：冲击帧风格卡
+
+它不是常规五类角色，只在用冲击帧时占一个槽位。它只回答一个问题：**命中顶点那一帧长什么样**（爆点、放射线、粗黑剪影、墨溅、色散、斜构图）。
+
+```text
+Image {{N}} supplies the graphic language of the impact frame only — its palette, radial burst pattern, silhouette treatment, ink splatter and chromatic separation. It supplies zero character identity, zero scene layout and zero camera position.
+```
+
+- 一张卡全项目共用；不要每个单元换一张。
+- 不用冲击帧就不传；传了但正文没写冲击帧，模型会自己插一个。
+- 它不能当身份卡或场景卡；图中的角色剪影不提供脸、服装、比例。
+- 没有风格卡时，用文字写清六部件即可（`impact-frame.md` 第三节）。
+
 ## 六、编号：上传顺序就是声明里的编号
 
 这一条每次都在发生，每次都在出错。

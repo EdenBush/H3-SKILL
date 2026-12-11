@@ -223,6 +223,41 @@ stay constant, and the background keeps flowing backward.
 ```
 **判据**：**主体位置与大小全程恒定 + 背景持续流动**，两条都要成立。只写前者会被读成普通跟拍。
 
+### 4.13 术法场镜头 DSL：一句写清运动预算
+
+术法/奇观场的镜头多、节奏快，逐镜写长句容易互相打架。用一个紧凑 DSL 做**运动摘要**，写在几何句之后：
+
+```text
+Camera: {{HEIGHT}} at {{ANGLE}}, {{LENS}}, {{SHOT_SIZE}}, {{FOREGROUND}}.
+{{MOVE}}, {{AMPLITUDE}} amplitude, {{SPEED}} speed{{, impact shake, settle by Xs}}.
+```
+
+| 槽位 | 可选值 | 说明 |
+|---|---|---|
+| `{{MOVE}}` | `Static` / `Push In` / `Pull Out` / `Arc Shot` / `Truck Left/Right` / `Tilt Up/Down` / `Handheld Follow` | 一镜只写一个主运动 |
+| `{{AMPLITUDE}}` | `small` / `medium` / `large` | 幅度是画面变化量，不是速度 |
+| `{{SPEED}}` | `slow` / `medium` / `fast` | 速度是到达时间，不是幅度 |
+| `impact shake` | 只在接触/释放镜 | 必须写 `settle by Xs`，0.3–0.5 秒收束 |
+| `settle by Xs` | 具体秒数 | 震后稳定，让观众看清后果 |
+
+**六镜默认 DSL：**
+
+```text
+1 起念   Push In, small amplitude, fast speed
+2 起势   Arc Shot, small amplitude, fast speed
+3 成域   Push In, small amplitude, fast speed
+4 奇观   Truck Right, small amplitude, slow speed
+5 宣令   Static, focus locked
+6 释放   Pull Out, large amplitude, fast speed, impact shake, settle by 9.2s
+```
+
+**四条纪律：**
+
+1. **DSL 是摘要，不是几何的替代。** 高度、角度、焦段、景别、前景仍要写清；只写 `Push In` 等于没写机位。
+2. **一镜一个主运动。** 需要第二个时，必须物理连续（推 + 仰可以，推 + 绕 + 摇不行）。
+3. **`impact shake` 只给释放/接触镜。** 起念、成域、奇观镜都不震；每镜都震等于没有震。
+4. **震后有收束。** 不写 `settle by`，后半段会一直抖，台词和后果都看不清。
+
 ---
 
 ## 五、六条通用陷阱

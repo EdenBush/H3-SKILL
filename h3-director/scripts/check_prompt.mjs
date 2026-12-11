@@ -91,7 +91,9 @@ function checkTimeline(text, duration) {
   let m;
   TIMECODE_RE.lastIndex = 0;
   while ((m = TIMECODE_RE.exec(text)) !== null) {
-    beats.push({ start: Number(m[1]), end: Number(m[2]), raw: m[0] });
+    const after = text.slice(m.index, m.index + 180);
+    const isImpact = /impact frame/i.test(after);
+    beats.push({ start: Number(m[1]), end: Number(m[2]), raw: m[0], isImpact });
   }
 
   if (beats.length === 0) {
@@ -114,7 +116,13 @@ function checkTimeline(text, duration) {
   for (let i = 1; i < beats.length; i += 1) {
     const prev = beats[i - 1];
     const cur = beats[i];
-    if (cur.start < prev.end - 0.001) {
+    if (cur.start <= 0.001 && prev.end > 0.5) {
+      results.push({
+        id: `timeline:restart:${i}`,
+        level: "fail",
+        message: `时间码从 ${prev.end.toFixed(2)}s 回到 0.00s：正文里可能有两套时间码（TIMELINE + 镜头表/CAMERA）。只保留一套`,
+      });
+    } else if (cur.start < prev.end - 0.001) {
       results.push({
         id: `timeline:overlap:${i}`,
         level: "fail",
@@ -144,9 +152,11 @@ function checkTimeline(text, duration) {
     });
   }
 
+  const isVfx = /event spine:/i.test(text) && /energy ledger:/i.test(text);
+  const isAction = ACTION_WORDS.test(text);
   const expected = Math.ceil(duration / 1.2);
   const diff = Math.abs(beats.length - expected);
-  if (diff > 2) {
+  if (!isVfx && !isAction && diff > 2) {
     results.push({
       id: "timeline:beatcount",
       level: "warn",
@@ -154,12 +164,21 @@ function checkTimeline(text, duration) {
     });
   }
 
-  const shortest = beats.reduce((acc, b) => Math.min(acc, b.end - b.start), Infinity);
+  const normalBeats = beats.filter((b) => !b.isImpact);
+  const shortest = normalBeats.reduce((acc, b) => Math.min(acc, b.end - b.start), Infinity);
   if (shortest < 0.6) {
     results.push({
       id: "timeline:tooshort",
       level: "warn",
       message: `存在短于 0.6s 的节拍（最短 ${shortest.toFixed(2)}s），模型可能压成过渡帧`,
+    });
+  }
+  const impactBeats = beats.filter((b) => b.isImpact);
+  if (impactBeats.length > 0) {
+    results.push({
+      id: "timeline:impact",
+      level: "pass",
+      message: `检测到 ${impactBeats.length} 个冲击帧节拍（0.15–0.2s 静态插入），已跳过短拍警告`,
     });
   }
 
@@ -198,7 +217,7 @@ function checkDialogue(text) {
   for (const b of blocks) {
     if (!/\[[A-Za-z]+\]/.test(b)) missingLang += 1;
   }
-  if (blocks.length > 0 && !/\(S\d\)/.test(text)) missingSpeaker = 1;
+  if (blocks.length > 0 && !/\(S\d\)|S\d\s*:/.test(text)) missingSpeaker = 1;
 
   if (missingLang > 0) {
     results.push({
@@ -255,7 +274,15 @@ function checkShotCuts(text) {
   const hasDialogue = /<d>/.test(text);
 
   if (hasDialogue) {
-    if (shotCount > 4) {
+    const isAction = ACTION_WORDS.test(text);
+    const dialogueBlocks = (text.match(/<d>[\s\S]*?<\/d>/g) || []).length;
+    if (isAction && dialogueBlocks <= 1 && shotCount <= 12) {
+      results.push({
+        id: "shots:density",
+        level: "pass",
+        message: `动作场单句台词，${shotCount} 镜内允许；确认台词窗口静止、脸可见、不跨切点`,
+      });
+    } else if (shotCount > 4) {
       results.push({
         id: "shots:density",
         level: "warn",
@@ -270,13 +297,26 @@ function checkShotCuts(text) {
       message: "POV 单镜，豁免镜头密度要求（但必须有画面内节奏：焦点变化 / 呼吸起伏 / 手入画）",
     });
   } else {
+    const isAction = ACTION_WORDS.test(text);
     if (shotCount < 3) {
       results.push({
         id: "shots:density",
         level: "warn",
         message: `无台词的单元只有 ${shotCount} 镜，10 秒会拖沓（没有对白提供节奏，就靠切镜）。建议 3–5 镜`,
       });
-    } else if (shotCount > 7) {
+    } else if (isAction && shotCount > 12) {
+      results.push({
+        id: "shots:density",
+        level: "warn",
+        message: `动作场用了 ${shotCount} 镜；痛感/高燃默认 8–12，超过 12 观众来不及看清，除非是纯快剪蒙太奇`,
+      });
+    } else if (isAction && shotCount >= 8) {
+      results.push({
+        id: "shots:density",
+        level: "pass",
+        message: `高密度动作：${shotCount} 镜；确认每镜一个独立任务、重击跨 2–3 镜、速度阶跃时镜头锁定`,
+      });
+    } else if (!isAction && shotCount > 7) {
       results.push({
         id: "shots:density",
         level: "warn",
@@ -470,6 +510,75 @@ function checkFacsLeakage(text) {
     });
   }
   return results;
+}
+
+// 舞台停顿标签是写作底稿，不是 H3 正文；正文用时间码或拆 <d>。
+function checkStageNotation(text) {
+  const hits = text.match(/\[\s*(?:停顿|静默|微顿)[^\]]*\]/g) || [];
+  if (hits.length === 0) return [];
+  return [{
+    id: "stage:notation",
+    level: "warn",
+    message: `正文出现舞台停顿标签（${hits[0]}）。H3 用时间码或拆 <d> 表达停顿，不写方括号标签`,
+  }];
+}
+
+// 动作/术法场：正文出现打斗/特效语言，却找不到接触或后果证据，通常意味着四图没对账。
+// 只提示，不判失败：追逐、纯蓄力、纯氛围场可能合法地没有接触。
+const ACTION_WORDS = /\b(?:fight|fights|fighting|punch|punches|punched|kick|kicks|kicked|strike|strikes|struck|slash|slashes|stab|stabs|tackle|tackles|grapple|dodge|dodges|parry|parries|magic|spell|spells|energy|blast|shockwave|lightning|fireball|barrier|shield|ribbon|blade|weapon)\b/i;
+const CONTACT_WORDS = /\b(?:hits?|strikes?|slams?|lands?|connects?|collides?|collision|blocks?|parries|impact|contact|knocks?|throws?|breaks?|cracks?|shatters?|dents?|bends?|wraps?|grabs?|grips?|clashes?)\b/i;
+const CONSEQUENCE_WORDS = /\b(?:stumbles?|slides?|falls?|recoils?|staggers?|bends?|cracks?|shatters?|sparks?|smoke|debris|scorch|dent|blood|bruise|burn|dust|shards?|shattered|stained)\b/i;
+
+function checkActionEvidence(text) {
+  if (!ACTION_WORDS.test(text)) return [];
+  const hasContact = CONTACT_WORDS.test(text);
+  const hasConsequence = CONSEQUENCE_WORDS.test(text);
+  if (hasContact && hasConsequence) {
+    return [{ id: "action:evidence", level: "pass", message: "检测到动作/特效语言，接触与后果证据齐全" }];
+  }
+  const missing = [];
+  if (!hasContact) missing.push("接触/命中");
+  if (!hasConsequence) missing.push("后果/环境反应");
+  return [{
+    id: "action:evidence",
+    level: "warn",
+    message: `检测到动作/特效语言，但缺少${missing.join("与")}证据。检查四图对账：B 图接触点/受击反应，E 图触/果/留（execution-audit.md）`,
+  }];
+}
+
+// 声音不是"有 overall_soundscape 就行"：只有底噪、没有时间码事件，动作和画面会脱节。
+const SOUND_EVENT_RE = /(?:at|At)\s+\d{1,2}[:.]\d{1,2}|\d{1,2}\.\d{2}\s*s/;
+const SOUND_ACTION_WORDS = /\b(?:hit|hits|impact|crash|crack|cracks|shatter|shatters|clang|thud|rumble|breath|breaths|grind|squeal|snap|snaps|tear|tears|burst|bursts)\b/i;
+
+function checkSoundscape(text) {
+  const idx = text.search(/overall_soundscape\s*:/i);
+  if (idx === -1) {
+    return [{ id: "sound:missing", level: "fail", message: "缺少 overall_soundscape：H3 需要底噪 + 事件层" }];
+  }
+  const after = text.slice(idx);
+  const next = after.slice(18).search(/\n\s*(?:non_diegetic_music|[A-Z][A-Z ]{4,})\s*:/);
+  const section = next === -1 ? after : after.slice(0, 18 + next);
+  if (!SOUND_EVENT_RE.test(section)) {
+    return [{ id: "sound:event", level: "warn", message: "overall_soundscape 没有时间码事件；只有底噪，动作与画面会脱节" }];
+  }
+  if (ACTION_WORDS.test(text) && !SOUND_ACTION_WORDS.test(section)) {
+    return [{ id: "sound:action", level: "warn", message: "动作场 soundscape 缺少接触/冲击/呼吸事件；检查命中声、布料声、脚步、耳鸣/静音" }];
+  }
+  return [{ id: "sound:ok", level: "pass", message: "soundscape 含时间码事件层" }];
+}
+
+// 动作场背景死了，是"画面像棚拍"的最常见原因；只提示，不判失败。
+function checkWorldDynamics(text) {
+  if (!ACTION_WORDS.test(text)) return [];
+  const dynamics = /\b(?:train|carriage|subway|sway|sways|rock|rocks|lurch|lurches|brake|brakes|tunnel|flicker|flickers|sweep|sweeps|dust|steam|smoke|wind|rain|seat|cushion|handrail|pole|door|window|debris|shard|shards)\b/i;
+  if (dynamics.test(text)) {
+    return [{ id: "world:dynamics", level: "pass", message: "检测到动作场的可见世界动态" }];
+  }
+  return [{
+    id: "world:dynamics",
+    level: "warn",
+    message: "动作场没有可见世界动态（列车/灯光/尘/座椅/门窗/碎片）；背景会像被按了暂停。补 W# 时间线与每镜动态",
+  }];
 }
 
 // 系列常量块：剧集里每个单元都必须整块重写同一段不变量（风格锁 + 地标句 + 调度图 + 参考映射 + 主体定义）。
@@ -739,6 +848,11 @@ function runUnitChecks(text, duration) {
     { id: "shell:six", level: "pass", message: "六段壳（Ref2VA）：三字段段落 / 时间码检查跳过" },
     ...checkSlotDeclaration(text),
     ...checkFacsLeakage(text),
+    ...checkStageNotation(text),
+    ...checkActionEvidence(text),
+    ...checkSoundscape(text),
+    ...checkWorldDynamics(text),
+    ...checkShotCuts(text),
     ...checkNegativePhrasing(text),
     ...checkCrossShotReference(text),
   ];
@@ -754,6 +868,10 @@ function runChecks(text, duration) {
     ...checkLock(text),
     ...checkSlotDeclaration(text),
     ...checkFacsLeakage(text),
+    ...checkStageNotation(text),
+    ...checkActionEvidence(text),
+    ...checkSoundscape(text),
+    ...checkWorldDynamics(text),
     ...checkNegativePhrasing(text),
     ...checkCrossShotReference(text),
   ];
@@ -827,7 +945,7 @@ function run() {
   }
 
   const text = readInput(opts);
-  const results = runChecks(text, opts.duration);
+  const results = runUnitChecks(text, opts.duration);
   const { fails, warns, passes } = summarize(results);
 
   if (opts.json) {
