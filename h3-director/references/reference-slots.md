@@ -12,9 +12,9 @@
 
 ## 一、槽位分配的基本原理
 
-模型的参考不是"读图"，是把每张图的语义向量注入生成过程。n 张图同时存在时，它们的语义会互相渗透——包括你不想要的那些部分（脸、背景、光照、渲染风格）。
+模型的参考是把每张图的语义向量注入生成过程。n 张图同时存在时，它们的语义会互相渗透——包括你不想要的那些部分（脸、背景、光照、渲染风格）。
 
-所以**槽位分配的本质是"减法"**：不是告诉模型要什么，而是告诉它每张图**只准**提供什么，其余全部忽略。
+所以**槽位分配的本质是"减法"**：它告诉模型每张图**只准**提供什么，其余全部忽略。
 
 一条铁律：
 
@@ -47,7 +47,7 @@ Image 2 is a multi-view character design sheet: use the character design only, r
 
 ### 模板 B2：四视图角色卡——上下分工（剧集推荐）
 
-多视图设定图最稳的用法不是"整张取角色设计"，而是**把图拆成两半派活**：
+多视图设定图最稳的用法是**把图拆成两半派活**：
 
 ```
 Image 1 is a four-view character sheet. Use only the upper facial close-up as the exclusive source of her facial identity across all angles, speech and expressions. Use the bottom front, right-side and back full-body views only for body proportions and costume details, without copying their static standing pose or their flat camera-facing orientation. Render exactly one single figure; ignore the sheet layout, the plain background and the studio lighting.
